@@ -312,6 +312,7 @@
       sec.questions.forEach((q) => {
         let val;
         if (q.type === 'info' && q.field === 'fixed') val = q.value;
+        else if (q.type === 'info' && q.field === 'room') val = student ? 'ม.' + student.level + '/' + student.room + ' เลขที่ ' + student.no : '';
         else if (q.type === 'info') val = student ? student.name + '\nม.' + student.level + '/' + student.room + ' เลขที่ ' + student.no : '';
         else val = formatAnswer(q, A);
         const skipped = q.type !== 'info' && !S.isVisible({ ...q, sectionShowIf: sec.showIf }, A);

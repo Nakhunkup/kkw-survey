@@ -381,3 +381,60 @@ h1[tabindex="-1"]:focus, h2[tabindex="-1"]:focus, main:focus { box-shadow: none;
 .role-seg { margin-bottom: 14px; }
 .code-row { display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; }
 .plan-row .grow { flex: 1; min-width: 200px; }
+/* ---------- หน้าวิธีใช้ ---------- */
+.guide { max-width: 960px; }
+.guide-title { font-size: 1.9rem; margin: 6px 0 4px; }
+.guide-lead { color: var(--muted); margin: 0 0 18px; font-size: 1.05rem; }
+.guide-roles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 26px; }
+.gr { display: flex; flex-direction: column; gap: 2px; padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--radius); background: #fff; text-decoration: none; color: var(--ink); border-top: 5px solid var(--c); }
+.gr b { font-size: 1.15rem; color: var(--navy-deep); }
+.gr span { font-size: .9rem; color: var(--muted); }
+.gr:hover { background: var(--c-tint); }
+.gr[aria-current="true"] { background: var(--c-tint); border-color: var(--c); box-shadow: inset 0 0 0 1px var(--c); }
+.gr:focus-visible { outline: 3px solid var(--navy); outline-offset: 2px; }
+.gr-student, .role-student { --c: var(--navy); --c-tint: var(--navy-tint); }
+.gr-parent, .role-parent { --c: var(--pink); --c-tint: var(--pink-tint); }
+.gr-exec, .role-exec { --c: var(--yellow); --c-tint: var(--yellow-tint); }
+.gr-admin, .role-admin { --c: var(--sky); --c-tint: var(--sky-tint); }
+.guide-h2 { font-size: 1.35rem; margin: 26px 0 12px; }
+.guide-prep { background: var(--c-tint); border-left: 5px solid var(--c); border-radius: var(--radius); padding: 12px 18px; }
+.guide-prep-t { font-weight: 700; margin-bottom: 4px; }
+.guide-prep ul { margin: 0; padding-left: 20px; }
+.guide-steps { list-style: none; margin: 22px 0 0; padding: 0; }
+.gstep { display: grid; grid-template-columns: 1fr 300px; gap: 28px; align-items: start; padding: 22px 0; border-top: 1px solid var(--line); }
+.gstep:first-child { border-top: 0; }
+.gstep-text { display: flex; gap: 14px; align-items: flex-start; position: sticky; top: 16px; }
+.gstep-no { flex: none; width: 40px; height: 40px; border-radius: 50%; background: var(--c); color: #fff; font-weight: 700; font-size: 1.2rem; display: grid; place-items: center; }
+.role-exec .gstep-no { color: var(--navy-deep); }
+.gstep h3 { margin: 4px 0 6px; font-size: 1.2rem; }
+.gstep p { margin: 0; font-size: 1.05rem; line-height: 1.75; }
+.gstep-shot { margin: 0; }
+.gstep-shot img { display: block; width: 100%; height: auto; border: 1px solid var(--line-strong); border-radius: 14px; box-shadow: 0 6px 18px rgba(21, 42, 102, .10); background: #fff; }
+.guide-steps.wide .gstep { grid-template-columns: 1fr; gap: 12px; }
+.guide-steps.wide .gstep-text { position: static; }
+.guide-steps.wide .gstep-shot img { border-radius: 8px; }
+.guide-faq details { background: #fff; border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 16px; margin-bottom: 8px; }
+.guide-faq summary { cursor: pointer; font-weight: 600; }
+.guide-faq details p { margin: 8px 0 0; }
+.guide-contact { margin-top: 14px; }
+.guide-contact a { font-weight: 600; white-space: nowrap; }
+.guide-cta { margin: 26px 0 8px; }
+.guide-cta .btn { text-decoration: none; display: inline-block; }
+@media (max-width: 720px) {
+  .guide-roles { grid-template-columns: 1fr 1fr; }
+  .gstep { grid-template-columns: 1fr; gap: 12px; }
+  .gstep-text { position: static; }
+  .gstep-shot { max-width: 300px; margin-left: 54px; }
+  .guide-steps.wide .gstep-shot { max-width: none; margin-left: 0; }
+}
+@media print { .guide-roles, .guide-cta { display: none; } .gstep { break-inside: avoid; } }
+@media (max-width: 480px) { .masthead .top-link { padding: 6px 10px; font-size: .88rem; } }
+.top-links { display: flex; gap: 8px; align-items: center; }
+@media (max-width: 520px) {
+  .masthead-inner > div:not(.spacer):not(.top-links) { min-width: 0; }
+  .masthead img { width: 44px; height: 44px; }
+  .masthead .school { font-size: .98rem; }
+  .masthead .system { font-size: .78rem; line-height: 1.35; }
+  .top-links { flex-direction: column; align-items: stretch; gap: 4px; }
+  .masthead .top-link { padding: 3px 8px; font-size: .78rem; text-align: center; }
+}
