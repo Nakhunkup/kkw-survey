@@ -370,3 +370,14 @@ h1[tabindex="-1"]:focus, h2[tabindex="-1"]:focus, main:focus { box-shadow: none;
 .fc-people a { color: inherit; font-weight: 600; text-decoration: none; margin-left: 6px; white-space: nowrap; }
 .fc-people a:hover, .fc-people a:focus-visible { text-decoration: underline; }
 .fc-credit { flex-basis: 100%; font-size: .75rem; opacity: .8; }
+/* ผู้ปกครอง / ผู้บริหาร */
+.home-sub { font-size: 1.05rem; color: var(--muted); font-weight: 600; margin: 26px 0 12px; }
+.role-card .lc-grade.role { font-size: 1.6rem; }
+.role-card .lc-title { font-weight: 400; font-size: 1rem; color: var(--muted); }
+.role-card .lc-foot { box-shadow: inset 4px 0 0 var(--yellow, #f2b705); }
+.plan-list { display: flex; flex-direction: column; }
+.plan-row { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); flex-wrap: wrap; }
+.plan-row:first-child { border-top: 0; }
+.role-seg { margin-bottom: 14px; }
+.code-row { display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; }
+.plan-row .grow { flex: 1; min-width: 200px; }

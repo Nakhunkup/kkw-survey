@@ -1,7 +1,7 @@
 /* หลังบ้านจำลองสำหรับโหมดทดลอง — ใช้รายชื่อสมมติเท่านั้น ไม่มีข้อมูลนักเรียนจริง */
 (function () {
   const K = (window.KKW = window.KKW || {});
-  const STORE = 'kkw_demo_v2';
+  const STORE = 'kkw_demo_v3';
   const DEMO_ROOMS = { 3: { 1: 'L_SMTE', 2: 'L_GIFTED', 3: 'L_GOLD', 4: 'L_EP' }, 6: { 1: 'U_SMTE', 2: 'U_PSCI', 3: 'U_GMATH', 4: 'U_PMATH' } };
   const DEMO_USER = 'demo', DEMO_PASS = 'demo';
 
@@ -106,7 +106,31 @@
         cippResponses.push({ id: s.id, ts: new Date(Date.now() - randInt(1, 48) * 3600e3).toISOString(), form, answers: a });
       }
     });
-    return { students: students.map(({ male, ...s }) => s), responses, open: { 3: true, 6: true }, cippResponses, cippOpen: { 3: true, 6: true } };
+    // ผู้ปกครองและผู้บริหารตัวอย่าง
+    const roleAnswers = (role, form) => {
+      const f = K.cipp.form(form, role);
+      const base = randInt(3, 4);
+      const a = { c_items: Array.from({ length: f.items.length }, () => Math.max(1, Math.min(5, base + randInt(-1, 1)))) };
+      f.fields.forEach((fd, i) => {
+        if (/ระดับชั้นของบุตรหลาน/.test(fd.label)) return;
+        if (fd.choices) a['c_f' + (i + 1)] = randInt(1, fd.choices.length);
+        else a['c_f' + (i + 1)] = fd.num ? String(randInt(2, 25)) : pick(/อาชีพ/.test(fd.label) ? ['รับราชการ', 'ค้าขาย', 'เกษตรกร', 'พนักงานบริษัท'] : /วุฒิ/.test(fd.label) ? ['ปริญญาตรี', 'ปริญญาโท', 'มัธยมศึกษา'] : ['บิดา', 'มารดา', 'ป้า']);
+      });
+      if (rnd() < 0.4) a.c_open1 = pick(['ลูกมีความสุขในการเรียน', 'ครูดูแลใกล้ชิด', 'กิจกรรมหลากหลาย']);
+      if (rnd() < 0.3) a.c_open3 = pick(['อยากให้แจ้งข่าวสารบ่อยขึ้น', 'ควรลดการบ้าน', 'เพิ่มกิจกรรมนอกสถานที่']);
+      return a;
+    };
+    const parentResponses = [];
+    students.forEach((s) => {
+      const form = DEMO_ROOMS[s.level][s.room];
+      if (form && rnd() < 0.45) parentResponses.push({ id: s.id, ts: new Date(Date.now() - randInt(1, 60) * 3600e3).toISOString(), form, answers: roleAnswers('parent', form) });
+    });
+    const execResponses = [];
+    ['L_SMTE', 'L_GIFTED', 'L_GOLD', 'U_SMTE', 'U_PSCI', 'U_GMATH'].forEach((form) => {
+      for (let i = 0; i < randInt(1, 3); i++) execResponses.push({ id: 'demo-' + form + '-' + i, ts: new Date(Date.now() - randInt(1, 60) * 3600e3).toISOString(), form, answers: roleAnswers('exec', form) });
+    });
+    return { students: students.map(({ male, ...s }) => s), responses, open: { 3: true, 6: true }, cippResponses, cippOpen: { 3: true, 6: true },
+      parentResponses, execResponses, parOpen: { 3: true, 6: true }, execOpen: true, execCode: 'demo' };
   }
   let db = null;
   const getDb = () => (db = db || load());
@@ -122,7 +146,7 @@
   const admin = (r) => { if (!token || r.token !== token) throw new Error('SESSION_EXPIRED'); };
 
   const actions = {
-    config: () => ({ ok: true, open: getDb().open, cippOpen: getDb().cippOpen }),
+    config: () => ({ ok: true, open: getDb().open, cippOpen: getDb().cippOpen, parOpen: getDb().parOpen, execOpen: getDb().execOpen }),
     roster: (r) => ({ ok: true, students: getDb().students.filter((s) => s.level === Number(r.level)).map((s) => ({ room: s.room, no: s.no, name: s.name })) }),
     verify: (r) => {
       const st = checkStudent(r);
@@ -147,6 +171,39 @@
       getDb().cippResponses.push({ id: st.id, ts, form, answers: r.answers }); save();
       return { ok: true, ts, form };
     },
+    parent_verify: (r) => {
+      const st = checkStudent(r);
+      const pr = getDb().parentResponses.find((x) => x.id === st.id);
+      return { ok: true, student: { level: st.level, room: st.room, no: st.no, name: st.name }, form: DEMO_ROOMS[st.level][st.room] || '', open: getDb().parOpen[st.level], submitted: !!pr, response: pr || null };
+    },
+    parent_submit: (r) => {
+      const st = checkStudent(r);
+      if (!getDb().parOpen[st.level]) return { ok: false, error: 'ขณะนี้ปิดรับแบบประเมินของผู้ปกครองนักเรียนชั้น ม.' + st.level + ' แล้ว' };
+      if (getDb().parentResponses.find((x) => x.id === st.id)) return { ok: false, error: 'ผู้ปกครองของนักเรียนคนนี้ส่งแบบประเมินไปแล้ว หากต้องการแก้ไขกรุณาติดต่อครู' };
+      const ts = new Date().toISOString(); const form = DEMO_ROOMS[st.level][st.room];
+      getDb().parentResponses.push({ id: st.id, ts, form, answers: r.answers }); save();
+      return { ok: true, ts, form };
+    },
+    exec_check: (r) => {
+      if (!getDb().execCode) return { ok: false, error: 'ยังไม่ได้ตั้งรหัสผ่านสำหรับผู้บริหาร กรุณาติดต่อครูผู้ดูแลระบบ' };
+      if (String(r.code || '').trim() !== getDb().execCode) return { ok: false, error: 'รหัสผ่านไม่ถูกต้อง' };
+      return { ok: true, etoken: 'E-demo-' + getDb().execCode, open: getDb().execOpen };
+    },
+    exec_submit: (r) => {
+      if (r.etoken !== 'E-demo-' + getDb().execCode) throw new Error('EXEC_EXPIRED');
+      if (!getDb().execOpen) return { ok: false, error: 'ขณะนี้ปิดรับแบบประเมินของผู้บริหารแล้ว' };
+      if (!K.cipp.form(r.form, 'exec')) return { ok: false, error: 'ไม่พบฉบับแบบประเมินนี้' };
+      const dup = getDb().execResponses.find((x) => x.id === r.rid);
+      if (dup) return { ok: true, ts: dup.ts, form: dup.form };
+      const ts = new Date().toISOString();
+      getDb().execResponses.push({ id: String(r.rid), ts, form: r.form, answers: r.answers }); save();
+      return { ok: true, ts, form: r.form };
+    },
+    par_set_open: (r) => { admin(r); getDb().parOpen[Number(r.level)] = !!r.open; save(); return { ok: true, parOpen: getDb().parOpen }; },
+    exec_set_open: (r) => { admin(r); getDb().execOpen = !!r.open; save(); return { ok: true, execOpen: getDb().execOpen }; },
+    exec_set_code: (r) => { admin(r); const c = String(r.code || '').trim(); if (c.length < 4 || c.length > 64) return { ok: false, error: 'รหัสผ่านต้องยาว 4–64 ตัวอักษร' }; getDb().execCode = c; save(); return { ok: true }; },
+    parent_delete: (r) => { admin(r); const d = getDb(); const b = d.parentResponses.length; d.parentResponses = d.parentResponses.filter((x) => x.id !== String(r.id)); save(); return { ok: true, removed: b - d.parentResponses.length }; },
+    exec_delete: (r) => { admin(r); const d = getDb(); const b = d.execResponses.length; d.execResponses = d.execResponses.filter((x) => x.id !== String(r.id)); save(); return { ok: true, removed: b - d.execResponses.length }; },
     cipp_set_open: (r) => { admin(r); getDb().cippOpen[Number(r.level)] = !!r.open; save(); return { ok: true, cippOpen: getDb().cippOpen }; },
     cipp_delete: (r) => { admin(r); const d = getDb(); const b = d.cippResponses.length; d.cippResponses = d.cippResponses.filter((x) => x.id !== String(r.id)); save(); return { ok: true, removed: b - d.cippResponses.length }; },
     submit: (r) => {
@@ -163,7 +220,7 @@
       token = 'demo-' + Date.now();
       return { ok: true, token };
     },
-    admin_data: (r) => { admin(r); const d = getDb(); return { ok: true, students: d.students, responses: d.responses, open: d.open, cippResponses: d.cippResponses, cippOpen: d.cippOpen, roomMap: DEMO_ROOMS }; },
+    admin_data: (r) => { admin(r); const d = getDb(); return { ok: true, students: d.students, responses: d.responses, open: d.open, cippResponses: d.cippResponses, cippOpen: d.cippOpen, roomMap: DEMO_ROOMS, parentResponses: d.parentResponses, execResponses: d.execResponses, parOpen: d.parOpen, execOpen: d.execOpen, execCodeSet: !!d.execCode }; },
     set_open: (r) => { admin(r); getDb().open[Number(r.level)] = !!r.open; save(); return { ok: true, open: getDb().open }; },
     delete_response: (r) => { admin(r); const d = getDb(); const before = d.responses.length; d.responses = d.responses.filter((x) => x.id !== String(r.id)); save(); return { ok: true, removed: before - d.responses.length }; },
   };

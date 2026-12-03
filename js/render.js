@@ -43,6 +43,7 @@
     switch (q.type) {
       case 'info': {
         const s = ctx.student || {};
+        if (q.field === 'fixed') return h('div', h('b', q.value), h('span.small.muted', '  ระบบกรอกให้จากข้อมูลบุตรหลาน'));
         if (q.field === 'room') return h('div', h('b', 'ม.' + s.level + '/' + s.room), h('span.muted', '  เลขที่ ' + s.no));
         return h('div', h('div', h('span.muted', 'ชื่อ–สกุล  '), h('b', s.name)), h('div', h('span.muted', 'ห้อง  '), h('b', 'ม.' + s.level + '/' + s.room), h('span.muted', '   เลขที่  '), h('b', s.no)),
           h('div.small.muted', 'ข้อมูลนี้ระบบกรอกให้จากรายชื่อของโรงเรียน'));
@@ -187,8 +188,8 @@
         return h('table.likert.matrix', h('thead', h('tr', h('th.item-h', 'รอบ'), q.cols.map((c) => h('th', c)))), tbody);
       }
       case 'text': {
-        const inp = h('input.input', { type: 'text', value: A[q.id] || '', maxlength: 300, 'aria-labelledby': labelId });
-        inp.addEventListener('input', () => { A[q.id] = inp.value; emit(ctx); });
+        const inp = h('input.input', q.numeric ? { type: 'text', inputmode: 'numeric', value: A[q.id] || '', maxlength: 2, style: { maxWidth: '120px' }, 'aria-labelledby': labelId } : { type: 'text', value: A[q.id] || '', maxlength: 300, 'aria-labelledby': labelId });
+        inp.addEventListener('input', () => { if (q.numeric) inp.value = inp.value.replace(/\D/g, '').slice(0, 2); A[q.id] = inp.value; emit(ctx); });
         return inp;
       }
       case 'longtext': {
@@ -310,7 +311,8 @@
       dl.appendChild(h('div.a-sec', 'ตอนที่ ' + (si + 1) + '  ' + sec.title));
       sec.questions.forEach((q) => {
         let val;
-        if (q.type === 'info') val = student ? student.name + '\nม.' + student.level + '/' + student.room + ' เลขที่ ' + student.no : '';
+        if (q.type === 'info' && q.field === 'fixed') val = q.value;
+        else if (q.type === 'info') val = student ? student.name + '\nม.' + student.level + '/' + student.room + ' เลขที่ ' + student.no : '';
         else val = formatAnswer(q, A);
         const skipped = q.type !== 'info' && !S.isVisible({ ...q, sectionShowIf: sec.showIf }, A);
         dl.appendChild(h('div.a-row', h('dt', h('span.no', q.no), q.label),

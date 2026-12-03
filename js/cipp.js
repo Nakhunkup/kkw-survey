@@ -11,12 +11,15 @@
   const PASS = 3.51;
   const cache = {};
 
-  function form(key) { return D.forms[key] || null; }
+  const ROLES = { student: 'นักเรียน', parent: 'ผู้ปกครอง', exec: 'ผู้บริหาร' };
+  const RD = K.cippRoles || { parent: {}, exec: {} };
+  function form(key, role) { return (!role || role === 'student' ? D.forms[key] : (RD[role] || {})[key]) || null; }
   function formForRoom(level, room, map) { return ((map || D.rooms)[level] || {})[room] || ''; }
   const shortPlan = (f) => f.plan;
 
   // โครงสร้างแบบสอบถามที่ K.render ใช้แสดงผลได้ทันที
-  function survey(key) {
+  function survey(key, role) {
+    if (role && role !== 'student') return roleSurvey(key, role);
     if (cache[key]) return cache[key];
     const f = form(key);
     if (!f) return null;
@@ -51,9 +54,48 @@
     return sv;
   }
 
+  // ฉบับผู้ปกครอง / ผู้บริหาร: ตอนที่ 1 ตามไฟล์ (ช่องเลือกตามที่ไฟล์มี ☐ นอกนั้นเป็นช่องพิมพ์)
+  function likertItems(f) {
+    const items = [];
+    DIMS.forEach((dm) => {
+      const list = f.items.filter((it) => it.d === dm.d);
+      if (!list.length) return;
+      items.push({ group: dm.label });
+      list.forEach((it) => items.push((it.s ? '◆ ' : '') + it.t));
+    });
+    return items;
+  }
+  function roleSurvey(key, role) {
+    const ck = role + ':' + key;
+    if (cache[ck]) return cache[ck];
+    const f = form(key, role);
+    if (!f) return null;
+    const level = f.tier === 'upper' ? 6 : 3;
+    const part1 = f.fields.map((fd, i) => {
+      const base = { id: 'c_f' + (i + 1), no: '1.' + (i + 1), label: fd.label };
+      if (/ระดับชั้นของบุตรหลาน/.test(fd.label)) return Object.assign(base, { type: 'info', field: 'fixed', value: 'ม.' + level });
+      if (fd.choices) return Object.assign(base, { type: 'single', options: fd.choices });
+      return Object.assign(base, { type: 'text', numeric: !!fd.num });
+    });
+    const who = role === 'parent' ? 'ผู้ปกครอง' : 'ผู้บริหารสถานศึกษา';
+    const sv = {
+      key, role, level, cipp: true,
+      title: f.title, subtitle: 'ฉบับที่ ' + f.code + ' สำหรับ' + who,
+      short: 'ประเมินหลักสูตร ' + f.plan, plan: f.plan,
+      intro: [f.intro],
+      sections: [
+        { title: 'ข้อมูลทั่วไป', questions: part1 },
+        { title: 'ความคิดเห็นต่อหลักสูตร', questions: [{ id: 'c_items', no: '2', type: 'likert', label: 'ข้อความต่อไปนี้ตรงกับความคิดเห็นของท่านมากน้อยเพียงใด', hint: '5 = มากที่สุด  4 = มาก  3 = ปานกลาง  2 = น้อย  1 = น้อยที่สุด   ◆ = ข้อคำถามเฉพาะแผนการเรียน', items: likertItems(f) }] },
+        { title: 'คำถามปลายเปิด', questions: f.open.map((t, i) => ({ id: 'c_open' + (i + 1), no: '3.' + (i + 1), type: 'longtext', optional: true, label: t, hint: 'ไม่บังคับตอบ' })) },
+      ],
+    };
+    cache[ck] = sv;
+    return sv;
+  }
+
   // รายการข้อตามลำดับที่เก็บใน c_items (ลำดับเดียวกับแบบสอบถาม)
-  function orderedItems(key) {
-    const f = form(key);
+  function orderedItems(key, role) {
+    const f = form(key, role);
     const out = [];
     DIMS.forEach((dm) => f.items.filter((it) => it.d === dm.d).forEach((it) => out.push(it)));
     return out.map((it, i) => ({ ...it, i }));
@@ -71,8 +113,8 @@
   const pass = (m) => m != null && m >= PASS;
 
   // answersList: [answers] ของฉบับเดียวกัน
-  function analyze(key, answersList) {
-    const items = orderedItems(key);
+  function analyze(key, answersList, role) {
+    const items = orderedItems(key, role);
     const rows = answersList.map((a) => (Array.isArray(a.c_items) ? a.c_items.map(Number) : []));
     const itemStats = items.map((it) => ({ ...it, ...stat(rows.map((r) => r[it.i])) }));
     const dims = DIMS.map((dm) => {
@@ -87,13 +129,38 @@
   }
 
   // ค่าเฉลี่ยรายด้านของนักเรียนหนึ่งคน
-  function personDims(key, a) {
-    const items = orderedItems(key);
+  function personDims(key, a, role) {
+    const items = orderedItems(key, role);
     const r = Array.isArray(a.c_items) ? a.c_items.map(Number) : [];
     return DIMS.map((dm) => stat(items.filter((it) => it.d === dm.d).map((it) => r[it.i])).mean);
   }
 
   const keysOfTier = (tier) => Object.keys(D.forms).filter((k) => D.forms[k].tier === tier);
 
-  K.cipp = { D, DIMS, PASS, form, formForRoom, survey, orderedItems, analyze, personDims, stat, interpret, pass, keysOfTier, shortPlan };
+  // รวมทุกกลุ่มผู้ตอบของแผนเดียว: คะแนนทุกข้อของทุกคนในด้านนั้นนับเท่ากัน (groups: [{role, answers:[...]}])
+  function pooledDims(key, groups) {
+    return DIMS.map((dm) => {
+      const vals = [];
+      let n = 0;
+      groups.forEach((g) => {
+        const its = orderedItems(key, g.role).filter((it) => it.d === dm.d);
+        g.answers.forEach((a) => {
+          const r = Array.isArray(a.c_items) ? a.c_items.map(Number) : [];
+          its.forEach((it) => vals.push(r[it.i]));
+        });
+        n += g.answers.length;
+      });
+      return { ...dm, n, ...stat(vals), people: n };
+    });
+  }
+  function pooledTotal(key, groups) {
+    const vals = [];
+    groups.forEach((g) => {
+      const its = orderedItems(key, g.role);
+      g.answers.forEach((a) => { const r = Array.isArray(a.c_items) ? a.c_items.map(Number) : []; its.forEach((it) => vals.push(r[it.i])); });
+    });
+    return stat(vals);
+  }
+
+  K.cipp = { D, RD, ROLES, DIMS, PASS, form, formForRoom, survey, orderedItems, analyze, personDims, stat, interpret, pass, keysOfTier, shortPlan, pooledDims, pooledTotal };
 })();
