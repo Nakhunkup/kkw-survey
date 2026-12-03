@@ -362,3 +362,10 @@ h1[tabindex="-1"]:focus, h2[tabindex="-1"]:focus, main:focus { box-shadow: none;
   .pareto-box { min-width: 620px; }
   .pareto-hint { display: block; }
 }
+
+.footer-contact { display: flex; flex-wrap: wrap; gap: 14px 40px; justify-content: space-between; align-items: flex-start; line-height: 1.7; }
+.footer-contact strong { color: var(--ink, #1f2a44); font-weight: 600; }
+.fc-scope { font-size: .85rem; }
+.fc-people { list-style: none; margin: 0; padding: 0; }
+.fc-people a { color: inherit; font-weight: 600; text-decoration: none; margin-left: 6px; white-space: nowrap; }
+.fc-people a:hover, .fc-people a:focus-visible { text-decoration: underline; }
