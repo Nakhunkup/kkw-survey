@@ -438,3 +438,4 @@ h1[tabindex="-1"]:focus, h2[tabindex="-1"]:focus, main:focus { box-shadow: none;
   .top-links { flex-direction: column; align-items: stretch; gap: 4px; }
   .masthead .top-link { padding: 3px 8px; font-size: .78rem; text-align: center; }
 }
+.guide-pdf { margin: 12px 0 0; } .guide-pdf a { font-weight: 600; }

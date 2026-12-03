@@ -97,6 +97,7 @@
     prep.appendChild(el('div', 'guide-prep-t', 'สิ่งที่ต้องเตรียม'));
     const ul = el('ul'); g.prep.forEach((p) => ul.appendChild(el('li', '', esc(p)))); prep.appendChild(ul);
     body.appendChild(prep);
+    body.appendChild(el('p', 'guide-pdf', '<a href="manual/manual-' + role + '.pdf" download>ดาวน์โหลดคู่มือนี้เป็น PDF</a> สำหรับพิมพ์หรือส่งต่อทาง LINE'));
     const ol = el('ol', 'guide-steps' + (role === 'admin' ? ' wide' : ''));
     g.steps.forEach(([img, title, text], i) => {
       const li = el('li', 'gstep');
