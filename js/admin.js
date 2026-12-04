@@ -58,7 +58,7 @@
     st.respById = new Map(d.responses.map((r) => [String(r.id), r]));
     d.cippResponses = d.cippResponses || []; d.cippOpen = d.cippOpen || { 3: false, 6: false }; d.roomMap = d.roomMap || K.cipp.D.rooms;
     st.cippById = new Map(d.cippResponses.map((r) => [String(r.id), r]));
-    d.parentResponses = d.parentResponses || []; d.execResponses = d.execResponses || []; d.parOpen = d.parOpen || { 3: false, 6: false };
+    d.parentResponses = d.parentResponses || []; d.teacherResponses = d.teacherResponses || []; d.teaOpen = d.teaOpen || { 3: false, 6: false }; d.execResponses = d.execResponses || []; d.parOpen = d.parOpen || { 3: false, 6: false };
   }
 
   // ---------- โครงหน้าหลัก ----------
@@ -92,7 +92,7 @@
     const tabs = [['overview', 'ภาพรวมการส่ง'], ['analysis', 'วิเคราะห์ผล'], ['riasec', 'RIASEC'], ['list', 'รายชื่อและคำตอบ']];
     const tabBar = cipp ? null : h('div.tabs', { role: 'tablist' }, tabs.map(([k, l]) => h('button', { type: 'button', role: 'tab', 'aria-selected': st.tab === k ? 'true' : 'false', onclick: () => { st.tab = k; render(); } }, l)));
     const body = h('div');
-    const modeSeg = h('div.seg.mode-switch', { role: 'group', 'aria-label': 'แบบสอบถาม' }, [['survey', 'แบบสำรวจความต้องการศึกษาต่อ'], ['cipp', 'ประเมินหลักสูตร: นักเรียน'], ['roles', 'ประเมินหลักสูตร: ผู้ปกครอง / ผู้บริหาร']].map(([v, l]) =>
+    const modeSeg = h('div.seg.mode-switch', { role: 'group', 'aria-label': 'แบบสอบถาม' }, [['survey', 'แบบสำรวจความต้องการศึกษาต่อ'], ['cipp', 'ประเมินหลักสูตร: นักเรียน'], ['roles', 'ประเมินหลักสูตร: ครู / ผู้ปกครอง / ผู้บริหาร']].map(([v, l]) =>
       h('button', { type: 'button', 'aria-pressed': st.mode === v ? 'true' : 'false', onclick: () => { st.mode = v; render(); } }, l)));
     clear(view);
     append(view,

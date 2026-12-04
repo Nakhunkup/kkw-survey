@@ -439,3 +439,14 @@ h1[tabindex="-1"]:focus, h2[tabindex="-1"]:focus, main:focus { box-shadow: none;
   .masthead .top-link { padding: 3px 8px; font-size: .78rem; text-align: center; }
 }
 .guide-pdf { margin: 12px 0 0; } .guide-pdf a { font-weight: 600; }
+.room-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; margin-top: 14px; }
+.room-btn { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 12px 14px; border: 1px solid var(--line-strong); border-radius: var(--radius); background: #fff; font: inherit; color: var(--ink); cursor: pointer; text-align: left; min-height: 74px; }
+.room-btn b { font-size: 1.15rem; color: var(--navy-deep); }
+.room-btn span:not(.badge) { font-size: .88rem; color: var(--muted); }
+.room-btn:hover:not(:disabled) { border-color: var(--navy); background: var(--navy-tint); }
+.room-btn:focus-visible { outline: 3px solid var(--navy); outline-offset: 2px; }
+.room-btn:disabled { cursor: not-allowed; background: var(--page); }
+.room-btn.done b { color: var(--muted); }
+.guide-roles { grid-template-columns: repeat(5, 1fr); }
+.gr-teacher, .role-teacher { --c: #2f9e6b; --c-tint: #e6f5ee; }
+@media (max-width: 720px) { .guide-roles { grid-template-columns: 1fr 1fr; } }

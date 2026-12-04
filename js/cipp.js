@@ -11,8 +11,8 @@
   const PASS = 3.51;
   const cache = {};
 
-  const ROLES = { student: 'นักเรียน', parent: 'ผู้ปกครอง', exec: 'ผู้บริหาร' };
-  const RD = K.cippRoles || { parent: {}, exec: {} };
+  const ROLES = { student: 'นักเรียน', teacher: 'ครู', parent: 'ผู้ปกครอง', exec: 'ผู้บริหาร' };
+  const RD = K.cippRoles || { parent: {}, exec: {}, teacher: {} };
   function form(key, role) { return (!role || role === 'student' ? D.forms[key] : (RD[role] || {})[key]) || null; }
   function formForRoom(level, room, map) { return ((map || D.rooms)[level] || {})[room] || ''; }
   const shortPlan = (f) => f.plan;
@@ -77,7 +77,7 @@
       if (fd.choices) return Object.assign(base, { type: 'single', options: fd.choices });
       return Object.assign(base, { type: 'text', numeric: !!fd.num });
     });
-    const who = role === 'parent' ? 'ผู้ปกครอง' : 'ผู้บริหารสถานศึกษา';
+    const who = role === 'parent' ? 'ผู้ปกครอง' : role === 'teacher' ? 'ครูผู้สอน' : 'ผู้บริหารสถานศึกษา';
     const sv = {
       key, role, level, cipp: true,
       title: f.title, subtitle: 'ฉบับที่ ' + f.code + ' สำหรับ' + who,
