@@ -262,7 +262,7 @@
     const total = r.rooms.reduce((a, x) => a + (x.count || 0), 0);
     const pick = async (x) => {
       const f = K.cipp.form(x.form, 'teacher');
-      const ok = await confirmDialog('ยืนยันห้องที่จะตอบ', h('div', h('p', 'ตอบแบบประเมินหลักสูตรของห้อง ', h('b', 'ม.' + level + '/' + x.room)), h('p.muted', f.plan + ' (ฉบับที่ ' + f.code + ')'), h('p.small', 'ครูหลายท่านตอบห้องเดียวกันได้ ขอให้แต่ละท่านตอบห้องที่ตนสอนเพียงครั้งเดียว')), 'ตอบห้องนี้');
+      const ok = await confirmDialog('ยืนยันห้องที่จะตอบ', h('div', h('p', 'ตอบแบบประเมินหลักสูตรของห้อง ', h('b', 'ม.' + level + '/' + x.room)), h('p.muted', f.plan + ' (ฉบับที่ ' + f.code + ')')), 'ตอบห้องนี้');
       if (ok) consent({ role: 'teacher', level, room: x.room }, 'teacher', x.form);
     };
     setView(
