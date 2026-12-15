@@ -19,9 +19,11 @@
   const whoLine = (st) => isParent(st)
     ? h('div.who', h('span.muted', 'ผู้ปกครองของ  ม.' + st.level + '/' + st.room + ' เลขที่ ' + st.no), h('b', st.name))
     : st && st.role === 'exec' ? h('div.who', h('span.muted', 'ผู้ตอบ'), h('b', 'ผู้บริหารสถานศึกษา (ไม่ระบุชื่อ)'))
-    : st && st.role === 'teacher' ? h('div.who', h('span.muted', 'ครูผู้สอน (ไม่ระบุชื่อ) ห้อง'), h('b', 'ม.' + st.level + '/' + st.room))
+    : st && st.role === 'teacher' ? h('div.who', h('span.muted', 'ครูผู้สอน (ไม่ระบุชื่อ) ห้อง'), h('b', teacherRoomLabel(st)))
       : h('div.who', h('span.muted', 'ม.' + st.level + '/' + st.room + ' เลขที่ ' + st.no), h('b', st.name));
   const EXEC_SESSION = 'kkw_exec', EXEC_SENT = 'kkw_exec_sent';
+  // ห้อง Gold Classroom ตอบรวมกัน แสดงเป็นช่วงห้องตามชื่อฉบับ เช่น ม.3/6-ม.3/17 (gold classroom)
+  const teacherRoomLabel = (st) => K.cipp.isGroupRoom(st.room) ? ((K.cipp.form(st.form, 'teacher') || {}).plan || 'Gold Classroom') : 'ม.' + st.level + '/' + st.room;
   const teacherSent = { get() { try { return JSON.parse(localStorage.getItem('kkw_teacher_sent')) || {}; } catch (e) { return {}; } }, add(k, ts) { const m = this.get(); m[k] = ts; try { localStorage.setItem('kkw_teacher_sent', JSON.stringify(m)); } catch (e) { /* ไม่มีที่เก็บ */ } } };
   const execSent = { get() { try { return JSON.parse(localStorage.getItem(EXEC_SENT)) || {}; } catch (e) { return {}; } }, add(k, ts) { const m = this.get(); m[k] = ts; try { localStorage.setItem(EXEC_SENT, JSON.stringify(m)); } catch (e) { /* ไม่มีที่เก็บ */ } } };
 
@@ -262,8 +264,9 @@
     const total = r.rooms.reduce((a, x) => a + (x.count || 0), 0);
     const pick = async (x) => {
       const f = K.cipp.form(x.form, 'teacher');
-      const ok = await confirmDialog('ยืนยันห้องที่จะตอบ', h('div', h('p', 'ตอบแบบประเมินหลักสูตรของห้อง ', h('b', 'ม.' + level + '/' + x.room)), h('p.muted', f.plan + ' (ฉบับที่ ' + f.code + ')')), 'ตอบห้องนี้');
-      if (ok) consent({ role: 'teacher', level, room: x.room }, 'teacher', x.form);
+      const grp = K.cipp.isGroupRoom(x.room);
+      const ok = await confirmDialog('ยืนยันห้องที่จะตอบ', h('div', h('p', 'ตอบแบบประเมินหลักสูตรของห้อง ', h('b', grp ? f.plan : 'ม.' + level + '/' + x.room)), h('p.muted', (grp ? 'Gold Classroom' : f.plan) + ' (ฉบับที่ ' + f.code + ')')), 'ตอบห้องนี้');
+      if (ok) consent({ role: 'teacher', level, room: x.room, form: x.form }, 'teacher', x.form);
     };
     setView(
       h('div.row', { style: { marginBottom: '14px' } }, h('button.btn.secondary.small', { type: 'button', onclick: teacherLevel }, '‹ เปลี่ยนระดับชั้น')),
@@ -273,8 +276,11 @@
         const f = x.form ? K.cipp.form(x.form, 'teacher') : null;
         const dis = !r.open || !f;
         const mine = sentHere[level + '/' + x.room];
-        return h('button.room-btn', { type: 'button', disabled: dis, onclick: () => pick(x), 'aria-label': 'ม.' + level + '/' + x.room + ' ' + (f ? f.plan : '') + ' ครูตอบแล้ว ' + (x.count || 0) + ' คน' + (mine ? ' ท่านส่งห้องนี้แล้ว' : '') },
-          h('b', 'ม.' + level + '/' + x.room), h('span', f ? f.plan : 'ยังไม่กำหนดแผน'),
+        const grp = K.cipp.isGroupRoom(x.room);
+        const title = grp && f ? f.plan.replace(/\s*\(.*$/, '') : 'ม.' + level + '/' + x.room;
+        const sub = grp && f ? f.plan.replace(/^[^(]*\(|\)$/g, '') : f ? f.plan : 'ยังไม่กำหนดแผน';
+        return h('button.room-btn' + (grp ? '.room-group' : ''), { type: 'button', disabled: dis, onclick: () => pick(x), 'aria-label': (grp && f ? f.plan : 'ม.' + level + '/' + x.room + ' ' + (f ? f.plan : '')) + ' ครูตอบแล้ว ' + (x.count || 0) + ' คน' + (mine ? ' ท่านส่งห้องนี้แล้ว' : '') },
+          h('b', title), h('span', sub),
           h('span.room-count', 'ครูตอบแล้ว ' + (x.count || 0) + ' คน'), mine ? h('span.badge.ok', 'ท่านส่งแล้ว') : null);
       })));
   }
@@ -444,7 +450,7 @@
         if (bad) { show(i); setTimeout(() => K.render.validateSection(sv.sections[i], current, answers), 50); toast('ตอนที่ ' + (i + 1) + ' ยังตอบไม่ครบ'); return; }
       }
       const yes = await confirmDialog('ยืนยันการส่ง' + noun, h('div', h('p', kind === 'exec' ? 'เมื่อส่งแล้วจะแก้ไขคำตอบไม่ได้' : 'เมื่อส่งแล้วจะแก้ไขคำตอบเองไม่ได้ หากต้องการแก้ไขภายหลังต้องติดต่อครูให้ลบคำตอบเดิมก่อน'),
-        kind === 'teacher' ? h('p.muted', 'ห้อง ม.' + st.level + '/' + st.room + '  ' + sv.plan) : kind === 'exec' ? h('p.muted', sv.plan + ' (ฉบับที่ ' + K.cipp.form(formKey, 'exec').code + ')') : h('p.muted', (isParent(st) ? 'ผู้ปกครองของ ' : '') + st.name + '  ม.' + st.level + '/' + st.room + ' เลขที่ ' + st.no)), 'ส่ง' + noun);
+        kind === 'teacher' ? h('p.muted', K.cipp.isGroupRoom(st.room) ? 'ห้อง ' + sv.plan : 'ห้อง ม.' + st.level + '/' + st.room + '  ' + sv.plan) : kind === 'exec' ? h('p.muted', sv.plan + ' (ฉบับที่ ' + K.cipp.form(formKey, 'exec').code + ')') : h('p.muted', (isParent(st) ? 'ผู้ปกครองของ ' : '') + st.name + '  ม.' + st.level + '/' + st.room + ' เลขที่ ' + st.no)), 'ส่ง' + noun);
       if (!yes) return;
       nextBtn.disabled = true; nextBtn.textContent = 'กำลังส่ง';
       const clean = K.render.cleanAnswers(sv, answers);

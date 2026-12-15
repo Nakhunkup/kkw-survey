@@ -162,5 +162,9 @@
     return stat(vals);
   }
 
-  K.cipp = { D, RD, ROLES, DIMS, PASS, form, formForRoom, survey, orderedItems, analyze, personDims, stat, interpret, pass, keysOfTier, shortPlan, pooledDims, pooledTotal };
+  // ครู: ห้อง Gold Classroom ทั้งระดับรวมเป็นตัวเลือกเดียว เก็บห้องเป็น "3/GOLD"
+  const GROUP = 'GOLD';
+  const isGroupForm = (key) => !!(RD.teacher && RD.teacher[key] && RD.teacher[key].group);
+  const isGroupRoom = (room) => String(room) === GROUP || /\/GOLD$/.test(String(room));
+  K.cipp = { D, RD, ROLES, DIMS, PASS, GROUP, isGroupForm, isGroupRoom, form, formForRoom, survey, orderedItems, analyze, personDims, stat, interpret, pass, keysOfTier, shortPlan, pooledDims, pooledTotal };
 })();

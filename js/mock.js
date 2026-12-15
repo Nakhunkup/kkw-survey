@@ -1,8 +1,9 @@
 /* หลังบ้านจำลองสำหรับโหมดทดลอง — ใช้รายชื่อสมมติเท่านั้น ไม่มีข้อมูลนักเรียนจริง */
 (function () {
   const K = (window.KKW = window.KKW || {});
-  const STORE = 'kkw_demo_v5';
-  const DEMO_ROOMS = { 3: { 1: 'L_SMTE', 2: 'L_GIFTED', 3: 'L_GOLD', 4: 'L_EP' }, 6: { 1: 'U_SMTE', 2: 'U_PSCI', 3: 'U_GMATH', 4: 'U_PMATH' } };
+  const STORE = 'kkw_demo_v6';
+  const DEMO_ROOMS = { 3: { 1: 'L_SMTE', 2: 'L_GIFTED', 3: 'L_GOLD', 4: 'L_EP', 5: 'L_GOLD', 6: 'L_GOLD' }, 6: { 1: 'U_SMTE', 2: 'U_PSCI', 3: 'U_GMATH', 4: 'U_PMATH', 5: 'U_GOLD', 6: 'U_GOLD' } };
+  const DEMO_GROUP_FORMS = { L_GOLD: true, U_GOLD: true }; // ครู: ห้อง Gold Classroom ตอบรวมกัน
   const DEMO_USER = 'demo', DEMO_PASS = 'demo';
 
   let seed = 20570;
@@ -133,7 +134,9 @@
     [3, 6].forEach((lv) => Object.keys(DEMO_ROOMS[lv]).forEach((room) => {
       if (Number(room) === 1) return; // เว้นห้อง 1 ไว้ ยังไม่มีครูตอบ
       const form = DEMO_ROOMS[lv][room];
-      for (let i = 0; i < randInt(1, 4); i++) teacherResponses.push({ id: 'demo-t-' + lv + '-' + room + '-' + i, room: lv + '/' + room, ts: new Date(Date.now() - randInt(1, 60) * 3600e3).toISOString(), form, answers: roleAnswers('teacher', form) });
+      const g = DEMO_GROUP_FORMS[form];
+      if (g && teacherResponses.some((x) => x.room === lv + '/GOLD')) return;
+      for (let i = 0; i < randInt(1, 4) + (g ? 3 : 0); i++) teacherResponses.push({ id: 'demo-t-' + lv + '-' + room + '-' + i, room: lv + '/' + (g ? 'GOLD' : room), ts: new Date(Date.now() - randInt(1, 60) * 3600e3).toISOString(), form, answers: roleAnswers('teacher', form) });
     }));
     return { students: students.map(({ male, ...s }) => s), responses, open: { 3: true, 6: true }, cippResponses, cippOpen: { 3: true, 6: true },
       parentResponses, execResponses, parOpen: { 3: true, 6: true }, execOpen: true, execCode: 'demo', teacherResponses, teaOpen: { 3: true, 6: true } };
@@ -193,12 +196,21 @@
     teacher_rooms: (r) => {
       const lv = Number(r.level); const cnt = {};
       getDb().teacherResponses.forEach((x) => { cnt[x.room] = (cnt[x.room] || 0) + 1; });
-      return { ok: true, level: lv, open: getDb().teaOpen[lv], rooms: Object.keys(DEMO_ROOMS[lv]).map(Number).map((room) => { const n = cnt[lv + '/' + room] || 0; return { room, form: DEMO_ROOMS[lv][room], count: n, answered: n > 0 }; }) };
+      const rooms = []; let group = null;
+      Object.keys(DEMO_ROOMS[lv]).map(Number).sort((a, b) => a - b).forEach((room) => {
+        const form = DEMO_ROOMS[lv][room]; const n = cnt[lv + '/' + room] || 0;
+        if (DEMO_GROUP_FORMS[form]) {
+          if (!group) { group = { room: 'GOLD', rooms: [], form, count: cnt[lv + '/GOLD'] || 0 }; rooms.push(group); }
+          group.rooms.push(room); group.count += n; group.answered = group.count > 0; return;
+        }
+        rooms.push({ room, form, count: n, answered: n > 0 });
+      });
+      return { ok: true, level: lv, open: getDb().teaOpen[lv], rooms };
     },
     teacher_submit: (r) => {
-      const lv = Number(r.level), room = Number(r.room);
+      const lv = Number(r.level), room = String(r.room) === 'GOLD' ? 'GOLD' : Number(r.room);
       if (!getDb().teaOpen[lv]) return { ok: false, error: 'ขณะนี้ปิดรับแบบประเมินของครูชั้น ม.' + lv + ' แล้ว' };
-      const form = DEMO_ROOMS[lv][room];
+      const form = room === 'GOLD' ? Object.values(DEMO_ROOMS[lv]).find((k) => DEMO_GROUP_FORMS[k]) : DEMO_ROOMS[lv][room];
       if (!form) return { ok: false, error: 'ยังไม่ได้กำหนดแผนการเรียนของห้องนี้ กรุณาติดต่อครูผู้ดูแลระบบ' };
       const rid = String(r.rid || '');
       if (rid.length < 8) return { ok: false, error: 'คำขอไม่ถูกต้อง กรุณาโหลดหน้าใหม่' };

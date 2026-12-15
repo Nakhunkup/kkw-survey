@@ -27,21 +27,30 @@
   const scopeTiers = (api) => (api.st.level === 'all' ? ['lower', 'upper'] : [api.st.level === 3 ? 'lower' : 'upper']);
   const scopeExec = (api) => (api.st.data.execResponses || []).filter((r) => { const f = C.form(r.form, 'exec'); return f && scopeTiers(api).includes(f.tier); });
   // ห้องทั้งหมดในขอบเขต + คำตอบครูของแต่ละห้อง (id = 'ระดับ/ห้อง')
+  // ห้อง Gold Classroom ทั้งระดับรวมเป็นแถวเดียว (room = 'GOLD') รวมคำตอบเก่าที่เคยแยกห้องไว้ด้วย
   function scopeRooms(api) {
     const { st } = api; const rm = st.data.roomMap || {}; const by = new Map();
     (st.data.teacherResponses || []).forEach((r) => { const k = String(r.room || r.id); if (!by.has(k)) by.set(k, []); by.get(k).push(r); });
+    const byTs = (a, b) => String(a.ts).localeCompare(String(b.ts));
     const out = [];
     [3, 6].forEach((lv) => {
       if (st.level !== 'all' && st.level !== lv) return;
+      let group = null;
       Object.keys(rm[lv] || {}).map(Number).sort((a, b) => a - b).forEach((room) => {
-        if (st.room && st.level === lv && Number(st.room) !== room) return;
-        out.push({ level: lv, room, form: rm[lv][room], rs: (by.get(lv + '/' + room) || []).sort((a, b) => String(a.ts).localeCompare(String(b.ts))) });
+        const form = rm[lv][room]; const rs = by.get(lv + '/' + room) || [];
+        if (C.isGroupForm(form)) {
+          if (!group) { group = { level: lv, room: C.GROUP, rooms: [], form, rs: [...(by.get(lv + '/' + C.GROUP) || [])] }; group.label = C.form(form, 'teacher').plan; out.push(group); }
+          group.rooms.push(room); group.rs.push(...rs); return;
+        }
+        out.push({ level: lv, room, form, label: 'ม.' + lv + '/' + room, rs });
       });
     });
+    out.forEach((x) => x.rs.sort(byTs));
+    if (st.room) return out.filter((x) => x.level === st.level && (x.room === Number(st.room) || (x.rooms && x.rooms.includes(Number(st.room)))));
     return out;
   }
   const scopeTeacher = (api) => scopeRooms(api).flatMap((x) => x.rs);
-  const roomOf = (r) => 'ม.' + String(r.room || r.id);
+  const roomOf = (r) => C.isGroupRoom(r.room) ? ((C.form(r.form, 'teacher') || {}).plan || 'Gold Classroom') : 'ม.' + String(r.room || r.id);
   function scopeParents(api) {
     const m = parById(api);
     return api.scopeStudents().filter((s) => m.has(s.id)).map((s) => ({ s, r: m.get(s.id) }));
@@ -240,7 +249,7 @@
     rooms.forEach((x) => {
       const f = x.form ? C.form(x.form, 'teacher') : null;
       const roomMean = x.rs.length ? C.analyze(x.form || x.rs[0].form, x.rs.map((r) => r.answers || {}), 'teacher').total.mean : null;
-      tbody.appendChild(h('tr.group-row', h('td', h('b', 'ม.' + x.level + '/' + x.room)), h('td', f ? f.plan + ' (' + f.code + ')' : h('span.pass-n', 'ยังไม่กำหนด')),
+      tbody.appendChild(h('tr.group-row', h('td', h('b', x.label)), h('td', f ? (x.rooms ? 'Gold Classroom' : f.plan) + ' (' + f.code + ')' : h('span.pass-n', 'ยังไม่กำหนด')),
         h('td', x.rs.length ? h('span.badge.ok', x.rs.length + ' คน') : h('span.badge.wait', 'ยังไม่มีครูตอบ')), h('td.small', ''), h('td.n', roomMean == null ? '' : h('b', f2(roomMean))), h('td', '')));
       x.rs.forEach((r, i) => {
         const tot = C.analyze(r.form, [r.answers || {}], 'teacher').total.mean;
@@ -397,7 +406,7 @@
     detail('parent', scopeParents(api).sort((a, b) => a.s.level - b.s.level || a.s.room - b.s.room || a.s.no - b.s.no), 'ผปค');
     detail('teacher', scopeTeacher(api).map((r) => ({ r })), 'ครู');
     detail('exec', scopeExec(api).map((r) => ({ r })), 'ผบห');
-    XLSX.utils.book_append_sheet(wb, sheet([['ระดับชั้น', 'ห้อง', 'แผนการเรียน', 'จำนวนครูที่ตอบ', 'ส่งล่าสุด'], ...scopeRooms(api).map((x) => ['ม.' + x.level, x.room, x.form ? C.form(x.form, 'teacher').plan : '', x.rs.length, x.rs.length ? fmtDate(x.rs[x.rs.length - 1].ts) : ''])], [9, 6, 30, 14, 20]), 'สถานะครูรายห้อง');
+    XLSX.utils.book_append_sheet(wb, sheet([['ระดับชั้น', 'ห้อง', 'แผนการเรียน', 'จำนวนครูที่ตอบ', 'ส่งล่าสุด'], ...scopeRooms(api).map((x) => ['ม.' + x.level, x.rooms ? x.label : x.room, x.form ? (x.rooms ? 'Gold Classroom' : C.form(x.form, 'teacher').plan) : '', x.rs.length, x.rs.length ? fmtDate(x.rs[x.rs.length - 1].ts) : ''])], [9, 6, 30, 14, 20]), 'สถานะครูรายห้อง');
     XLSX.utils.book_append_sheet(wb, sheet(waitingRows(api), [9, 6, 6, 11, 30, 30, 12]), 'สถานะผู้ปกครอง');
     XLSX.utils.book_append_sheet(wb, sheet([['คำอธิบาย'], ['ไฟล์ส่งออกแบบประเมินหลักสูตร (CIPP Model) ฉบับครู ผู้ปกครอง และผู้บริหาร โรงเรียนขอนแก่นวิทยายน'], ['ขอบเขต: ' + api.scopeLabel() + '  ส่งออกเมื่อ ' + fmtDate(new Date().toISOString())],
       ['คะแนน 5 = มากที่สุด 4 = มาก 3 = ปานกลาง 2 = น้อย 1 = น้อยที่สุด  ◆ = ข้อคำถามเฉพาะแผนการเรียน  เกณฑ์ผ่านรายด้าน x̄ ≥ 3.51'],
