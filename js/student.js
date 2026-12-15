@@ -19,16 +19,17 @@
   const whoLine = (st) => isParent(st)
     ? h('div.who', h('span.muted', 'ผู้ปกครองของ  ม.' + st.level + '/' + st.room + ' เลขที่ ' + st.no), h('b', st.name))
     : st && st.role === 'exec' ? h('div.who', h('span.muted', 'ผู้ตอบ'), h('b', 'ผู้บริหารสถานศึกษา (ไม่ระบุชื่อ)'))
-    : st && st.role === 'teacher' ? h('div.who', h('span.muted', 'ครูผู้สอน (ไม่ระบุชื่อ) ตอบแทนห้อง'), h('b', 'ม.' + st.level + '/' + st.room))
+    : st && st.role === 'teacher' ? h('div.who', h('span.muted', 'ครูผู้สอน (ไม่ระบุชื่อ) ห้อง'), h('b', 'ม.' + st.level + '/' + st.room))
       : h('div.who', h('span.muted', 'ม.' + st.level + '/' + st.room + ' เลขที่ ' + st.no), h('b', st.name));
   const EXEC_SESSION = 'kkw_exec', EXEC_SENT = 'kkw_exec_sent';
+  const teacherSent = { get() { try { return JSON.parse(localStorage.getItem('kkw_teacher_sent')) || {}; } catch (e) { return {}; } }, add(k, ts) { const m = this.get(); m[k] = ts; try { localStorage.setItem('kkw_teacher_sent', JSON.stringify(m)); } catch (e) { /* ไม่มีที่เก็บ */ } } };
   const execSent = { get() { try { return JSON.parse(localStorage.getItem(EXEC_SENT)) || {}; } catch (e) { return {}; } }, add(k, ts) { const m = this.get(); m[k] = ts; try { localStorage.setItem(EXEC_SENT, JSON.stringify(m)); } catch (e) { /* ไม่มีที่เก็บ */ } } };
 
   // ---------- หน้าแรก ----------
   async function home() {
     const cards = h('div.levels');
     const roleCards = h('div.levels.role-cards',
-      roleCard('ครู', 'แบบประเมินหลักสูตรสำหรับครูผู้สอน ม.3 และ ม.6 ตอบตามห้อง ห้องละ 1 คน', 'เลือกห้อง', teacherLevel),
+      roleCard('ครู', 'แบบประเมินหลักสูตรสำหรับครูผู้สอน ม.3 และ ม.6 ตอบตามห้องที่สอน', 'เลือกห้อง', teacherLevel),
       roleCard('ผู้ปกครอง', 'แบบประเมินหลักสูตรสำหรับผู้ปกครองนักเรียน ม.3 และ ม.6', 'ค้นหาชื่อบุตรหลาน', parentLevel),
       roleCard('ผู้บริหาร', 'แบบประเมินหลักสูตรสำหรับผู้บริหารสถานศึกษา ตอบได้ทุกแผนการเรียน', 'เข้าสู่แบบประเมิน', execStart));
     setView(
@@ -247,7 +248,7 @@
     setView(
       h('div.row', { style: { marginBottom: '14px' } }, h('button.btn.secondary.small', { type: 'button', onclick: home }, '‹ หน้าแรก')),
       h('h1', { style: { fontSize: '1.4rem' } }, 'ครู: เลือกระดับชั้นของห้องที่จะตอบ'),
-      h('p.muted', 'ตอบแบบไม่ระบุชื่อ ห้องละ 1 คำตอบ ระบบเลือกฉบับตามแผนการเรียนของห้องให้อัตโนมัติ'),
+      h('p.muted', 'ตอบแบบไม่ระบุชื่อ ครูทุกท่านที่สอนห้องนั้นตอบได้ ระบบเลือกฉบับตามแผนการเรียนของห้องให้อัตโนมัติ'),
       h('div.levels', [3, 6].map((lv) => h('button.level-card', { type: 'button', onclick: () => teacherRooms(lv) },
         h('div.lc-top', h('div.lc-grade', 'ม.' + lv)),
         h('div.lc-body', h('div.lc-title', 'ห้องเรียนชั้น ม.' + lv), h('div.lc-title.muted', 'แบบประเมินหลักสูตร ' + (lv === 3 ? 'ม.ต้น' : 'ม.ปลาย') + ' ฉบับครูผู้สอน')),
@@ -257,21 +258,24 @@
     setView(loading('กำลังโหลดรายชื่อห้อง'));
     let r;
     try { r = await K.api.req('teacher_rooms', { level }); } catch (e) { setView(h('div.alert.error', e.message), h('div.nav-row', h('button.btn.secondary', { type: 'button', onclick: teacherLevel }, '‹ ย้อนกลับ'))); return; }
-    const done = r.rooms.filter((x) => x.answered).length;
+    const sentHere = teacherSent.get();
+    const total = r.rooms.reduce((a, x) => a + (x.count || 0), 0);
     const pick = async (x) => {
       const f = K.cipp.form(x.form, 'teacher');
-      const ok = await confirmDialog('ยืนยันห้องที่จะตอบ', h('div', h('p', 'ตอบแบบประเมินหลักสูตรแทนห้อง ', h('b', 'ม.' + level + '/' + x.room)), h('p.muted', f.plan + ' (ฉบับที่ ' + f.code + ')'), h('p.small', 'ห้องละ 1 คำตอบ เมื่อส่งแล้วครูท่านอื่นจะตอบห้องนี้ไม่ได้')), 'ตอบห้องนี้');
+      const ok = await confirmDialog('ยืนยันห้องที่จะตอบ', h('div', h('p', 'ตอบแบบประเมินหลักสูตรของห้อง ', h('b', 'ม.' + level + '/' + x.room)), h('p.muted', f.plan + ' (ฉบับที่ ' + f.code + ')'), h('p.small', 'ครูหลายท่านตอบห้องเดียวกันได้ ขอให้แต่ละท่านตอบห้องที่ตนสอนเพียงครั้งเดียว')), 'ตอบห้องนี้');
       if (ok) consent({ role: 'teacher', level, room: x.room }, 'teacher', x.form);
     };
     setView(
       h('div.row', { style: { marginBottom: '14px' } }, h('button.btn.secondary.small', { type: 'button', onclick: teacherLevel }, '‹ เปลี่ยนระดับชั้น')),
       h('h1', { style: { fontSize: '1.4rem' } }, 'ครู: เลือกห้อง ม.' + level),
-      r.open ? h('p.muted', 'แตะห้องที่ท่านจะตอบ ห้องที่มีครูตอบแล้วจะกดไม่ได้  ตอบแล้ว ' + done + ' จาก ' + r.rooms.length + ' ห้อง') : h('div.alert.warn', 'ขณะนี้ยังไม่เปิดรับแบบประเมินของครูชั้น ม.' + level),
+      r.open ? h('p.muted', 'แตะห้องที่ท่านสอน ห้องละ 1 ครั้งต่อท่าน ถ้าสอนหลายห้อง ตอบทีละห้อง  ครูตอบแล้วรวม ' + total + ' คำตอบ') : h('div.alert.warn', 'ขณะนี้ยังไม่เปิดรับแบบประเมินของครูชั้น ม.' + level),
       h('div.room-grid', r.rooms.map((x) => {
         const f = x.form ? K.cipp.form(x.form, 'teacher') : null;
-        const dis = !r.open || x.answered || !f;
-        return h('button.room-btn' + (x.answered ? '.done' : ''), { type: 'button', disabled: dis, onclick: () => pick(x), 'aria-label': 'ม.' + level + '/' + x.room + ' ' + (f ? f.plan : '') + (x.answered ? ' ตอบแล้ว' : '') },
-          h('b', 'ม.' + level + '/' + x.room), h('span', f ? f.plan : 'ยังไม่กำหนดแผน'), x.answered ? h('span.badge.ok', 'ตอบแล้ว') : null);
+        const dis = !r.open || !f;
+        const mine = sentHere[level + '/' + x.room];
+        return h('button.room-btn', { type: 'button', disabled: dis, onclick: () => pick(x), 'aria-label': 'ม.' + level + '/' + x.room + ' ' + (f ? f.plan : '') + ' ครูตอบแล้ว ' + (x.count || 0) + ' คน' + (mine ? ' ท่านส่งห้องนี้แล้ว' : '') },
+          h('b', 'ม.' + level + '/' + x.room), h('span', f ? f.plan : 'ยังไม่กำหนดแผน'),
+          h('span.room-count', 'ครูตอบแล้ว ' + (x.count || 0) + ' คน'), mine ? h('span.badge.ok', 'ท่านส่งแล้ว') : null);
       })));
   }
 
@@ -373,7 +377,7 @@
       h('div.consent', { tabindex: 0 },
         h('p', 'โรงเรียนขอนแก่นวิทยายนขอเก็บข้อมูลจาก' + sv.title + ' ' + sv.subtitle + ' ตามพระราชบัญญัติคุ้มครองข้อมูลส่วนบุคคล พ.ศ. 2562 ดังนี้'),
         h('h3', 'ข้อมูลที่เก็บ'),
-        kind === 'teacher' ? h('ul', h('li', 'ไม่เก็บชื่อของผู้ตอบ เก็บเฉพาะห้องที่ตอบแทน เพื่อให้ห้องละ 1 คำตอบ'), h('li', 'ข้อมูลทั่วไปตามแบบประเมิน เช่น เพศ วุฒิการศึกษา กลุ่มสาระ ชั้นที่สอน ประสบการณ์สอน'), h('li', 'ความคิดเห็นต่อหลักสูตรและข้อเสนอแนะ'))
+        kind === 'teacher' ? h('ul', h('li', 'ไม่เก็บชื่อของผู้ตอบ เก็บเฉพาะห้องที่ตอบ เพื่อสรุปผลตามแผนการเรียน'), h('li', 'ข้อมูลทั่วไปตามแบบประเมิน เช่น เพศ วุฒิการศึกษา กลุ่มสาระ ชั้นที่สอน ประสบการณ์สอน'), h('li', 'ความคิดเห็นต่อหลักสูตรและข้อเสนอแนะ'))
         : parent ? h('ul', h('li', 'ชื่อ–สกุล ห้อง เลขที่ และเลขประจำตัวของบุตรหลาน ใช้เพื่อยืนยันและป้องกันการตอบซ้ำ'), h('li', 'ข้อมูลทั่วไปของผู้ปกครองตามแบบประเมิน เช่น ความเกี่ยวข้องกับนักเรียน อาชีพ วุฒิการศึกษา'), h('li', 'ความคิดเห็นต่อหลักสูตรและข้อเสนอแนะ'))
           : h('ul', h('li', 'ไม่เก็บชื่อของผู้ตอบ'), h('li', 'ข้อมูลทั่วไปตามแบบประเมิน ได้แก่ ตำแหน่ง วุฒิการศึกษา และประสบการณ์ด้านการบริหาร'), h('li', 'ความคิดเห็นต่อหลักสูตรและข้อเสนอแนะ')),
         h('h3', 'วัตถุประสงค์'),
@@ -453,8 +457,9 @@
           catch (e) { if (e.code === 'EXEC_EXPIRED') { execSession.clear(); toast('รหัสผ่านหมดอายุหรือถูกเปลี่ยน กรุณาเข้าสู่ระบบใหม่ คำตอบที่ทำไว้ยังอยู่'); execStart(); return; } throw e; }
           execSent.add(formKey, r.ts);
         } else if (kind === 'teacher') {
-          try { r = await K.api.req('teacher_submit', { level: st.level, room: st.room, answers: clean }); }
-          catch (e) { if (/มีครูตอบแล้ว/.test(e.message)) { try { sessionStorage.removeItem(dk); } catch (x) { /* ไม่มีที่เก็บ */ } await confirmDialog('ห้องนี้มีครูตอบแล้ว', e.message, 'กลับไปเลือกห้อง'); teacherRooms(st.level); return; } throw e; }
+          if (!answers.__rid) { answers.__rid = (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(16).slice(2)); saveDraft(); }
+          r = await K.api.req('teacher_submit', { level: st.level, room: st.room, rid: answers.__rid, answers: clean });
+          teacherSent.add(st.level + '/' + st.room, r.ts);
         } else {
           r = await K.api.req(kind === 'parent' ? 'parent_submit' : cipp ? 'cipp_submit' : 'submit', { level: st.level, room: st.room, no: st.no, sid: st.sid, answers: clean });
         }

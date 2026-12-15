@@ -450,3 +450,6 @@ h1[tabindex="-1"]:focus, h2[tabindex="-1"]:focus, main:focus { box-shadow: none;
 .guide-roles { grid-template-columns: repeat(5, 1fr); }
 .gr-teacher, .role-teacher { --c: #2f9e6b; --c-tint: #e6f5ee; }
 @media (max-width: 720px) { .guide-roles { grid-template-columns: 1fr 1fr; } }
+.room-btn .room-count { font-size: .82rem; color: var(--muted); }
+.room-btn .room-count { font-size: .82rem; color: var(--muted); }
+.data-table tr.group-row td { background: var(--page); }

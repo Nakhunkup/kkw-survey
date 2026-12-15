@@ -1,7 +1,7 @@
 /* หลังบ้านจำลองสำหรับโหมดทดลอง — ใช้รายชื่อสมมติเท่านั้น ไม่มีข้อมูลนักเรียนจริง */
 (function () {
   const K = (window.KKW = window.KKW || {});
-  const STORE = 'kkw_demo_v4';
+  const STORE = 'kkw_demo_v5';
   const DEMO_ROOMS = { 3: { 1: 'L_SMTE', 2: 'L_GIFTED', 3: 'L_GOLD', 4: 'L_EP' }, 6: { 1: 'U_SMTE', 2: 'U_PSCI', 3: 'U_GMATH', 4: 'U_PMATH' } };
   const DEMO_USER = 'demo', DEMO_PASS = 'demo';
 
@@ -131,9 +131,9 @@
     });
     const teacherResponses = [];
     [3, 6].forEach((lv) => Object.keys(DEMO_ROOMS[lv]).forEach((room) => {
-      if (Number(room) === 1) return; // เว้นห้อง 1 ให้ลองตอบ
+      if (Number(room) === 1) return; // เว้นห้อง 1 ไว้ ยังไม่มีครูตอบ
       const form = DEMO_ROOMS[lv][room];
-      teacherResponses.push({ id: lv + '/' + room, ts: new Date(Date.now() - randInt(1, 60) * 3600e3).toISOString(), form, answers: roleAnswers('teacher', form) });
+      for (let i = 0; i < randInt(1, 4); i++) teacherResponses.push({ id: 'demo-t-' + lv + '-' + room + '-' + i, room: lv + '/' + room, ts: new Date(Date.now() - randInt(1, 60) * 3600e3).toISOString(), form, answers: roleAnswers('teacher', form) });
     }));
     return { students: students.map(({ male, ...s }) => s), responses, open: { 3: true, 6: true }, cippResponses, cippOpen: { 3: true, 6: true },
       parentResponses, execResponses, parOpen: { 3: true, 6: true }, execOpen: true, execCode: 'demo', teacherResponses, teaOpen: { 3: true, 6: true } };
@@ -191,17 +191,21 @@
       return { ok: true, ts, form };
     },
     teacher_rooms: (r) => {
-      const lv = Number(r.level); const done = new Set(getDb().teacherResponses.map((x) => x.id));
-      return { ok: true, level: lv, open: getDb().teaOpen[lv], rooms: Object.keys(DEMO_ROOMS[lv]).map(Number).map((room) => ({ room, form: DEMO_ROOMS[lv][room], answered: done.has(lv + '/' + room) })) };
+      const lv = Number(r.level); const cnt = {};
+      getDb().teacherResponses.forEach((x) => { cnt[x.room] = (cnt[x.room] || 0) + 1; });
+      return { ok: true, level: lv, open: getDb().teaOpen[lv], rooms: Object.keys(DEMO_ROOMS[lv]).map(Number).map((room) => { const n = cnt[lv + '/' + room] || 0; return { room, form: DEMO_ROOMS[lv][room], count: n, answered: n > 0 }; }) };
     },
     teacher_submit: (r) => {
-      const lv = Number(r.level), room = Number(r.room), id = lv + '/' + room;
+      const lv = Number(r.level), room = Number(r.room);
       if (!getDb().teaOpen[lv]) return { ok: false, error: 'ขณะนี้ปิดรับแบบประเมินของครูชั้น ม.' + lv + ' แล้ว' };
       const form = DEMO_ROOMS[lv][room];
       if (!form) return { ok: false, error: 'ยังไม่ได้กำหนดแผนการเรียนของห้องนี้ กรุณาติดต่อครูผู้ดูแลระบบ' };
-      if (getDb().teacherResponses.find((x) => x.id === id)) return { ok: false, error: 'ห้อง ม.' + id + ' มีครูตอบแล้ว ห้องละ 1 คำตอบ หากต้องการตอบใหม่กรุณาติดต่อครูผู้ดูแลระบบ', taken: true };
+      const rid = String(r.rid || '');
+      if (rid.length < 8) return { ok: false, error: 'คำขอไม่ถูกต้อง กรุณาโหลดหน้าใหม่' };
+      const dup = getDb().teacherResponses.find((x) => x.id === rid);
+      if (dup) return { ok: true, ts: dup.ts, form: dup.form };
       const ts = new Date().toISOString();
-      getDb().teacherResponses.push({ id, ts, form, answers: r.answers }); save();
+      getDb().teacherResponses.push({ id: rid, room: lv + '/' + room, ts, form, answers: r.answers }); save();
       return { ok: true, ts, form };
     },
     tea_set_open: (r) => { admin(r); getDb().teaOpen[Number(r.level)] = !!r.open; save(); return { ok: true, teaOpen: getDb().teaOpen }; },

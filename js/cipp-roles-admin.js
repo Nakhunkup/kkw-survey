@@ -28,18 +28,20 @@
   const scopeExec = (api) => (api.st.data.execResponses || []).filter((r) => { const f = C.form(r.form, 'exec'); return f && scopeTiers(api).includes(f.tier); });
   // ห้องทั้งหมดในขอบเขต + คำตอบครูของแต่ละห้อง (id = 'ระดับ/ห้อง')
   function scopeRooms(api) {
-    const { st } = api; const rm = st.data.roomMap || {}; const by = new Map((st.data.teacherResponses || []).map((r) => [String(r.id), r]));
+    const { st } = api; const rm = st.data.roomMap || {}; const by = new Map();
+    (st.data.teacherResponses || []).forEach((r) => { const k = String(r.room || r.id); if (!by.has(k)) by.set(k, []); by.get(k).push(r); });
     const out = [];
     [3, 6].forEach((lv) => {
       if (st.level !== 'all' && st.level !== lv) return;
       Object.keys(rm[lv] || {}).map(Number).sort((a, b) => a - b).forEach((room) => {
         if (st.room && st.level === lv && Number(st.room) !== room) return;
-        out.push({ level: lv, room, form: rm[lv][room], r: by.get(lv + '/' + room) || null });
+        out.push({ level: lv, room, form: rm[lv][room], rs: (by.get(lv + '/' + room) || []).sort((a, b) => String(a.ts).localeCompare(String(b.ts))) });
       });
     });
     return out;
   }
-  const scopeTeacher = (api) => scopeRooms(api).filter((x) => x.r).map((x) => x.r);
+  const scopeTeacher = (api) => scopeRooms(api).flatMap((x) => x.rs);
+  const roomOf = (r) => 'ม.' + String(r.room || r.id);
   function scopeParents(api) {
     const m = parById(api);
     return api.scopeStudents().filter((s) => m.has(s.id)).map((s) => ({ s, r: m.get(s.id) }));
@@ -65,7 +67,7 @@
     append(body, h('div.tiles',
       tile('ผู้ปกครองส่งแล้ว', sent, 'จากนักเรียน ' + list.length + ' คน (' + CH.pct(sent, list.length) + '%) ' + api.scopeLabel()),
       tile('ผู้ปกครองยังไม่ส่ง', list.length - sent, 'ดูรายชื่อได้ที่แท็บ รายชื่อผู้ปกครอง'),
-      tile('ครูตอบแล้ว', scopeTeacher(api).length, 'จาก ' + scopeRooms(api).length + ' ห้อง (ห้องละ 1 คำตอบ)'),
+      tile('คำตอบครู', scopeTeacher(api).length, 'ห้องที่มีครูตอบ ' + scopeRooms(api).filter((x) => x.rs.length).length + ' จาก ' + scopeRooms(api).length + ' ห้อง'),
       tile('คำตอบผู้บริหาร', scopeExec(api).length, 'ฉบับ' + scopeTiers(api).map(tierLabel).join(' และ '))));
 
     const sw = (label, on, sub, act) => h('div.switch-row',
@@ -80,7 +82,7 @@
     const par = d.parOpen || { 3: false, 6: false };
     const tea = d.teaOpen || { 3: false, 6: false };
     body.appendChild(h('div.panel', h('div.panel-title', h('h2', 'เปิด–ปิดรับคำตอบ')),
-      [3, 6].map((lv) => sw('ครูผู้สอน ม.' + lv, !!tea[lv], 'ตอบตามห้อง ห้องละ 1 คำตอบ ไม่ระบุชื่อ',
+      [3, 6].map((lv) => sw('ครูผู้สอน ม.' + lv, !!tea[lv], 'ตอบตามห้อง ครูหลายคนต่อห้องได้ ไม่ระบุชื่อ',
         toggle('แบบประเมินของครู ม.' + lv, !!tea[lv], 'tea_set_open', { level: lv, open: !tea[lv] }, (r) => { d.teaOpen = r.teaOpen; }))),
       [3, 6].map((lv) => sw('ผู้ปกครองนักเรียน ม.' + lv, !!par[lv], lv === 3 ? 'ฉบับ ม.ต้น ตามแผนของห้อง' : 'ฉบับ ม.ปลาย ตามแผนของห้อง',
         toggle('แบบประเมินของผู้ปกครอง ม.' + lv, !!par[lv], 'par_set_open', { level: lv, open: !par[lv] }, (r) => { d.parOpen = r.parOpen; }))),
@@ -231,18 +233,24 @@
   // ---------- คำตอบครู (รายห้อง) ----------
   function teachers(body, api) {
     const rooms = scopeRooms(api);
-    const done = rooms.filter((x) => x.r).length;
-    body.appendChild(h('p.small.muted', 'ครูตอบแบบไม่ระบุชื่อ ห้องละ 1 คำตอบ  ตอบแล้ว ' + done + ' จาก ' + rooms.length + ' ห้อง (' + api.scopeLabel() + ')  ลบคำตอบแล้วครูตอบห้องนั้นใหม่ได้'));
+    const n = rooms.reduce((a, x) => a + x.rs.length, 0);
+    const withAny = rooms.filter((x) => x.rs.length).length;
+    body.appendChild(h('p.small.muted', 'ครูตอบแบบไม่ระบุชื่อ ครูหลายคนตอบห้องเดียวกันได้  รวม ' + n + ' คำตอบ ห้องที่มีครูตอบ ' + withAny + ' จาก ' + rooms.length + ' ห้อง (' + api.scopeLabel() + ')'));
+    const tbody = h('tbody');
+    rooms.forEach((x) => {
+      const f = x.form ? C.form(x.form, 'teacher') : null;
+      const roomMean = x.rs.length ? C.analyze(x.form || x.rs[0].form, x.rs.map((r) => r.answers || {}), 'teacher').total.mean : null;
+      tbody.appendChild(h('tr.group-row', h('td', h('b', 'ม.' + x.level + '/' + x.room)), h('td', f ? f.plan + ' (' + f.code + ')' : h('span.pass-n', 'ยังไม่กำหนด')),
+        h('td', x.rs.length ? h('span.badge.ok', x.rs.length + ' คน') : h('span.badge.wait', 'ยังไม่มีครูตอบ')), h('td.small', ''), h('td.n', roomMean == null ? '' : h('b', f2(roomMean))), h('td', '')));
+      x.rs.forEach((r, i) => {
+        const tot = C.analyze(r.form, [r.answers || {}], 'teacher').total.mean;
+        tbody.appendChild(h('tr', h('td.small.muted', '  ครูคนที่ ' + (i + 1)), h('td', ''), h('td', ''), h('td.small', fmtDate(r.ts)), h('td.n', f2(tot)),
+          h('td', h('div.actions', h('button.btn.small.secondary', { type: 'button', onclick: () => viewOne(api, 'teacher', r) }, 'ดูคำตอบ'),
+            h('button.btn.small.danger', { type: 'button', onclick: () => remove(api, 'teacher', r) }, 'ลบคำตอบ')))));
+      });
+    });
     body.appendChild(h('div.table-scroll', h('table.data-table',
-      h('thead', h('tr', h('th', 'ห้อง'), h('th', 'แผนการเรียน (ฉบับ)'), h('th', 'สถานะ'), h('th', 'เวลาที่ส่ง'), h('th.n', 'ภาพรวม x̄'), h('th', 'จัดการ'))),
-      h('tbody', rooms.map((x) => {
-        const f = x.form ? C.form(x.form, 'teacher') : null;
-        const tot = x.r ? C.analyze(x.r.form, [x.r.answers || {}], 'teacher').total.mean : null;
-        return h('tr', h('td', h('b', 'ม.' + x.level + '/' + x.room)), h('td', f ? f.plan + ' (' + f.code + ')' : h('span.pass-n', 'ยังไม่กำหนด')),
-          h('td', x.r ? h('span.badge.ok', 'ตอบแล้ว') : h('span.badge.wait', 'ยังไม่ตอบ')), h('td.small', x.r ? fmtDate(x.r.ts) : ''), h('td.n', x.r ? f2(tot) : ''),
-          h('td', x.r ? h('div.actions', h('button.btn.small.secondary', { type: 'button', onclick: () => viewOne(api, 'teacher', x.r) }, 'ดูคำตอบ'),
-            h('button.btn.small.danger', { type: 'button', onclick: () => remove(api, 'teacher', x.r) }, 'ลบคำตอบ')) : ''));
-      })))));
+      h('thead', h('tr', h('th', 'ห้อง'), h('th', 'แผนการเรียน (ฉบับ)'), h('th', 'จำนวนครู'), h('th', 'เวลาที่ส่ง'), h('th.n', 'ภาพรวม x̄'), h('th', 'จัดการ'))), tbody)));
   }
 
   // ---------- รายชื่อผู้ปกครอง ----------
@@ -306,7 +314,7 @@
   function viewOne(api, role, r, s) {
     const sv = C.survey(r.form, role);
     const f = C.form(r.form, role);
-    const m = modal(role === 'parent' ? 'ผู้ปกครองของ ' + s.name + '  ม.' + s.level + '/' + s.room + ' เลขที่ ' + s.no : role === 'teacher' ? 'ครูผู้สอน ห้อง ม.' + r.id + ' (ไม่ระบุชื่อ)' : 'ผู้บริหาร (ไม่ระบุชื่อ) ' + f.plan, { wide: true });
+    const m = modal(role === 'parent' ? 'ผู้ปกครองของ ' + s.name + '  ม.' + s.level + '/' + s.room + ' เลขที่ ' + s.no : role === 'teacher' ? 'ครูผู้สอน ห้อง ' + roomOf(r) + ' (ไม่ระบุชื่อ)' : 'ผู้บริหาร (ไม่ระบุชื่อ) ' + f.plan, { wide: true });
     const pd = C.personDims(r.form, r.answers || {}, role);
     append(m.body, h('p.small.muted', 'ฉบับที่ ' + f.code + ' ' + f.plan + ' (' + tierLabel(f.tier) + ')  ส่งเมื่อ ' + fmtDate(r.ts)),
       h('p.small', 'ค่าเฉลี่ยรายด้าน: ' + C.DIMS.map((d, i) => d.d + ' ' + f2(pd[i])).join('  ')),
@@ -317,9 +325,9 @@
   }
 
   async function remove(api, role, r, s) {
-    const who = role === 'parent' ? h('span', 'ผู้ปกครองของ ', h('b', s.name), ' (ม.' + s.level + '/' + s.room + ' เลขที่ ' + s.no + ')') : role === 'teacher' ? h('span', 'ครูผู้สอน ห้อง ', h('b', 'ม.' + r.id)) : h('span', 'ผู้บริหาร ฉบับ ', h('b', C.form(r.form, 'exec').plan), ' ส่งเมื่อ ' + fmtDate(r.ts));
+    const who = role === 'parent' ? h('span', 'ผู้ปกครองของ ', h('b', s.name), ' (ม.' + s.level + '/' + s.room + ' เลขที่ ' + s.no + ')') : role === 'teacher' ? h('span', 'ครูผู้สอน ห้อง ', h('b', roomOf(r)), ' ส่งเมื่อ ' + fmtDate(r.ts)) : h('span', 'ผู้บริหาร ฉบับ ', h('b', C.form(r.form, 'exec').plan), ' ส่งเมื่อ ' + fmtDate(r.ts));
     const ok = await confirmDialog('ลบคำตอบแบบประเมินหลักสูตร', h('div', h('p', 'ลบคำตอบของ ', who),
-      h('p', 'คำตอบจะถูกลบออกจาก Google Sheet ถาวร' + (role === 'parent' ? ' และผู้ปกครองจะตอบใหม่ได้' : role === 'teacher' ? ' และครูจะตอบห้องนี้ใหม่ได้' : '') + ' แนะนำให้ดาวน์โหลด Excel เก็บไว้ก่อน')), 'ลบคำตอบ', true);
+      h('p', 'คำตอบจะถูกลบออกจาก Google Sheet ถาวร' + (role === 'parent' ? ' และผู้ปกครองจะตอบใหม่ได้' : '') + ' แนะนำให้ดาวน์โหลด Excel เก็บไว้ก่อน')), 'ลบคำตอบ', true);
     if (!ok) return;
     try {
       await api.call(role === 'parent' ? 'parent_delete' : role === 'teacher' ? 'teacher_delete' : 'exec_delete', { id: r.id });
@@ -376,7 +384,7 @@
         f.open.forEach((q, i) => head.push('ปลายเปิด ' + (i + 1) + ' ' + q));
         const rows = byF[k].map(({ s, r }) => {
           const a = r.answers || {};
-          const row = role === 'parent' ? ['ม.' + s.level, s.room, s.no, s.id, s.name, fmtDate(r.ts)] : [fmtDate(r.ts), role === 'teacher' ? 'ม.' + r.id : r.id];
+          const row = role === 'parent' ? ['ม.' + s.level, s.room, s.no, s.id, s.name, fmtDate(r.ts)] : [fmtDate(r.ts), role === 'teacher' ? roomOf(r) : r.id];
           f.fields.forEach((fd, i) => row.push(fieldValue(fd, a['c_f' + (i + 1)], f.tier)));
           items.forEach((it) => row.push((a.c_items || [])[it.i] || ''));
           C.personDims(k, a, role).forEach((v) => row.push(r2(v)));
@@ -389,12 +397,12 @@
     detail('parent', scopeParents(api).sort((a, b) => a.s.level - b.s.level || a.s.room - b.s.room || a.s.no - b.s.no), 'ผปค');
     detail('teacher', scopeTeacher(api).map((r) => ({ r })), 'ครู');
     detail('exec', scopeExec(api).map((r) => ({ r })), 'ผบห');
-    XLSX.utils.book_append_sheet(wb, sheet([['ระดับชั้น', 'ห้อง', 'แผนการเรียน', 'ครู', 'เวลาที่ส่ง'], ...scopeRooms(api).map((x) => ['ม.' + x.level, x.room, x.form ? C.form(x.form, 'teacher').plan : '', x.r ? 'ตอบแล้ว' : 'ยังไม่ตอบ', x.r ? fmtDate(x.r.ts) : ''])], [9, 6, 30, 12, 20]), 'สถานะครูรายห้อง');
+    XLSX.utils.book_append_sheet(wb, sheet([['ระดับชั้น', 'ห้อง', 'แผนการเรียน', 'จำนวนครูที่ตอบ', 'ส่งล่าสุด'], ...scopeRooms(api).map((x) => ['ม.' + x.level, x.room, x.form ? C.form(x.form, 'teacher').plan : '', x.rs.length, x.rs.length ? fmtDate(x.rs[x.rs.length - 1].ts) : ''])], [9, 6, 30, 14, 20]), 'สถานะครูรายห้อง');
     XLSX.utils.book_append_sheet(wb, sheet(waitingRows(api), [9, 6, 6, 11, 30, 30, 12]), 'สถานะผู้ปกครอง');
     XLSX.utils.book_append_sheet(wb, sheet([['คำอธิบาย'], ['ไฟล์ส่งออกแบบประเมินหลักสูตร (CIPP Model) ฉบับครู ผู้ปกครอง และผู้บริหาร โรงเรียนขอนแก่นวิทยายน'], ['ขอบเขต: ' + api.scopeLabel() + '  ส่งออกเมื่อ ' + fmtDate(new Date().toISOString())],
       ['คะแนน 5 = มากที่สุด 4 = มาก 3 = ปานกลาง 2 = น้อย 1 = น้อยที่สุด  ◆ = ข้อคำถามเฉพาะแผนการเรียน  เกณฑ์ผ่านรายด้าน x̄ ≥ 3.51'],
       ['"รวมทุกกลุ่ม" คำนวณจากคะแนนทุกข้อของนักเรียน ครู ผู้ปกครอง และผู้บริหารในด้านนั้น โดยนับทุกคำตอบเท่ากัน'],
-      ['ชีต ครู = ครูผู้สอน (ไม่ระบุชื่อ ห้องละ 1 คำตอบ), ผปค = ผู้ปกครอง, ผบห = ผู้บริหาร (ไม่ระบุชื่อ)'],
+      ['ชีต ครู = ครูผู้สอน (ไม่ระบุชื่อ ครูหลายคนต่อห้องได้), ผปค = ผู้ปกครอง, ผบห = ผู้บริหาร (ไม่ระบุชื่อ)'],
       ['เกณฑ์แปลผล (บุญชม ศรีสะอาด, 2556): 4.51–5.00 มากที่สุด, 3.51–4.50 มาก, 2.51–3.50 ปานกลาง, 1.51–2.50 น้อย, 1.00–1.50 น้อยที่สุด']], [110]), 'คำอธิบาย');
     XLSX.writeFile(wb, 'ประเมินหลักสูตร_ครู-ผู้ปกครอง-ผู้บริหาร_' + api.scopeLabel().replace(/[\\/:*?"<>|\s]+/g, '_') + '_' + stamp() + '.xlsx');
     toast('กำลังดาวน์โหลดไฟล์ Excel');
